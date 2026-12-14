@@ -1,11 +1,13 @@
+import profile
+
 from django.shortcuts import render
 
 # Create your views here.
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from .models import Intake, ProfileScore, TinnitusProfile, Reflection, Action, Question, Mechanism, RouteModule, TinnitusProfile
-from .serializers import IntakeSerializer, Vragenlijst1Serializer, ReflectionSerializer, ActionSerializer, MechanismSerializer, RouteModuleSerializer, QuestionSerializer
+from .models import Intake, ProfileScore, TinnitusProfile, Reflection, Action, Question, Mechanism, RouteModule, TinnitusProfile, IntentionPlan, BrainTrainingPlan
+from .serializers import IntakeSerializer, Vragenlijst1Serializer, ReflectionSerializer, ActionSerializer, MechanismSerializer, RouteModuleSerializer, QuestionSerializer, IntentionPlanSerializer, BrainTrainingPlanSerializer
 from rest_framework import status
 from .services.profile_engine import calculate_profile
 from .services.profile_engine import (
@@ -20,6 +22,9 @@ from .services.tinnitus_profile_engine import (
     create_tinnitus_profile,
     determine_tinnitus_factors,
     generate_tinnitus_summary,
+    generate_tinnitus_guidance,
+     DOMAIN_LABELS,
+    DOMAIN_EXPLANATIONS,
 )
 
 from .services.learning_route_engine import (
@@ -41,28 +46,80 @@ class DashboardView(APIView):
 
     def get(self, request):
 
-        intake = Intake.objects.latest("id")
+        # Laatst ingevulde intake ophalen
+        intake = (
+            Intake.objects
+            .order_by("-id")
+            .first()
+        )
 
-        profile = intake.profile
+        if intake is None:
+            return Response(
+                {
+                    "message": "Er is nog geen intake beschikbaar."
+                },
+                status=status.HTTP_404_NOT_FOUND
+            )
 
+        # Profiel ophalen
+        # Als er nog geen profiel is, wordt het berekend.
+        profile, created = ProfileScore.objects.get_or_create(
+            intake=intake,
+            defaults=calculate_profile(intake)
+        )
+
+        # Bestaande scores ophalen
         scores = {
-            "jaw_score": profile.jaw_score,
-            "neck_score": profile.neck_score,
-            "stress_score": profile.stress_score,
-            "sleep_score": profile.sleep_score,
+            "catastrophizing": profile.catastrophizing,
+            "fear": profile.fear,
+            "hypervigilance": profile.hypervigilance,
+            "avoidance": profile.avoidance,
+            "somatic": profile.somatic,
+            "arousal": profile.arousal,
+            "actualize_readiness": profile.actualize_readiness,
         }
 
+        # Belangrijkste factoren
+        top_factors = determine_factors(scores)
+
+        # Persoonlijke uitleg
+        explanations = explain_profile(scores)
+
+        # Samenvatting
+        conclusion = generate_conclusions(scores)
+
+        # Aanbevolen vervolgstappen
+        recommendations = recommend_next_steps(scores)
+
+        # API-response
         return Response({
-            "jawScore": profile.jaw_score,
-            "neckScore": profile.neck_score,
-            "stressScore": profile.stress_score,
-            "sleepScore": profile.sleep_score,
 
-            "topFactors": determine_factors(scores),
+            "intakeId": intake.id,
 
-            "factors": explain_profile(intake),
-            "conclusions": generate_conclusions(scores),
-            "recommendations": recommend_next_steps(scores),
+            "catastrophizing": scores["catastrophizing"],
+
+            "fear": scores["fear"],
+
+            "hypervigilance": scores["hypervigilance"],
+
+            "avoidance": scores["avoidance"],
+
+            "somatic": scores["somatic"],
+
+            "arousal": scores["arousal"],
+
+            "actualizeReadiness": scores[
+                "actualize_readiness"
+            ],
+
+            "topFactors": top_factors,
+
+            "explanations": explanations,
+
+            "conclusion": conclusion,
+
+            "recommendations": recommendations,
+
         })
 
 class IntakeView(APIView):
@@ -74,13 +131,37 @@ class IntakeView(APIView):
             intake = serializer.save()
             scores = calculate_profile(intake)
             ProfileScore.objects.create(
-                intake=intake,
-                jaw_score=scores["jaw_score"],
-                neck_score=scores["neck_score"],
-                stress_score=scores["stress_score"],
-                sleep_score=scores["sleep_score"],
-                somatosensory_score=scores["somatosensory_score"],
-            )
+
+    intake=intake,
+
+    catastrophizing=scores[
+        "catastrophizing"
+    ],
+
+    fear=scores[
+        "fear"
+    ],
+
+    hypervigilance=scores[
+        "hypervigilance"
+    ],
+
+    avoidance=scores[
+        "avoidance"
+    ],
+
+    somatic=scores[
+        "somatic"
+    ],
+
+    arousal=scores[
+        "arousal"
+    ],
+
+    actualize_readiness=scores[
+        "actualize_readiness"
+    ],
+)
             return Response(
                 IntakeSerializer(intake).data,
                 status=status.HTTP_201_CREATED,
@@ -95,78 +176,195 @@ class IntakeView(APIView):
 class IntakeDashboardView(APIView):
 
     def get(self, request, intake_id):
-        intake = Intake.objects.get(id=intake_id)
+
+        intake = Intake.objects.get(
+            id=intake_id
+        )
+
         profile = intake.profile
 
+        scores = {
+
+            "hypervigilance":
+                profile.hypervigilance,
+
+            "fear":
+                profile.fear,
+
+            "fear_limitations":
+                profile.fear_limitations,
+
+            "avoidance":
+                profile.avoidance,
+
+            "somatic":
+                profile.somatic,
+
+            "arousal":
+                profile.arousal,
+
+            "actualize_readiness":
+                profile.actualize_readiness,
+        }
+
         return Response({
-            "jawScore": profile.jaw_score,
-            "neckScore": profile.neck_score,
-            "stressScore": profile.stress_score,
-            "sleepScore": profile.sleep_score,
-            "somatosensoryScore": profile.somatosensory_score,
-            "topFactors": [
-                {
-                    "label": "Kaakbelasting",
-                    "score": profile.jaw_score,
-                },
-                {
-                    "label": "Nekbelasting",
-                    "score": profile.neck_score,
-                },
-            ],
-            "factors": [
-                "Tinnitus verandert bij kaakbeweging",
-                "Regelmatig klemmen",
-                "Nekklachten aanwezig",
-            ],
+
+            "hypervigilance":
+                profile.hypervigilance,
+
+            "avoidance":
+                profile.avoidance,
+
+            "somatic":
+                profile.somatic,
+
+            "arousal":
+                profile.arousal,
+
+            "fear":
+                profile.fear,
+
+            "fear_limitations":
+                profile.fear_limitations,
+
+            "actualizeReadiness":
+                profile.actualize_readiness,
+
+            "topFactors":
+                determine_factors(scores),
+
+            "explanations":
+                explain_profile(scores),
+
+            "conclusion":
+                generate_conclusions(scores),
+
+            "recommendations":
+                recommend_next_steps(scores),
         })
 
 class TinnitusProfileView(APIView):
 
     def get(self, request):
 
-        profile = TinnitusProfile.objects.order_by(
-            "-id"
-        ).first()
+        # =====================================
+        # LAATSTE TINNITUSPROFIEL OPHALEN
+        # =====================================
 
-        if not profile:
+        profile = (
+            TinnitusProfile.objects
+            .order_by("-id")
+            .first()
+        )
 
-            return Response({
-                "message": "Nog geen tinnitusprofiel beschikbaar."
+        if profile is None:
+
+            return Response(
+                {
+                    "message": (
+                        "Er is nog geen tinnitusprofiel "
+                        "beschikbaar. Vul eerst de "
+                        "Tinnitus Questionnaire in."
+                    )
+                },
+                status=status.HTTP_404_NOT_FOUND
+            )
+
+        # =====================================
+        # SCORES
+        # =====================================
+
+        scores = {
+            "emotions": profile.emotions,
+            "participation": profile.participation,
+            "cognition": profile.cognition,
+            "somatic": profile.somatic,
+            "sleep": profile.sleep,
+            "hyperacusis": profile.hyperacusis,
+            "selection": profile.selection,
+        }
+
+        # =====================================
+        # BELANGRIJKSTE UITDAGINGEN
+        # =====================================
+
+        top_factors = determine_tinnitus_factors(
+            profile
+        )
+
+        # =====================================
+        # PERSOONLIJKE SAMENVATTING
+        # =====================================
+
+        summary = generate_tinnitus_summary(
+            profile
+        )
+
+        # =====================================
+        # BEGELEIDINGSADVIEZEN
+        # =====================================
+
+        guidance = generate_tinnitus_guidance(
+            profile
+        )
+
+        # =====================================
+        # UITLEG PER DOMEIN
+        # =====================================
+
+        domains = []
+
+        for key, label in DOMAIN_LABELS.items():
+
+            domains.append({
+                "key": key,
+                "label": label,
+                "score": scores[key],
+                "explanation": DOMAIN_EXPLANATIONS[key],
             })
+
+        # =====================================
+        # ONTWIKKELROUTE
+        # =====================================
+
+        learning_route = generate_learning_route(
+            profile
+        )
+
+        # =====================================
+        # API RESPONSE
+        # =====================================
 
         return Response({
 
-            "emotions":
-                profile.emotions,
+            "profileId": profile.id,
 
-            "participation":
-                profile.participation,
+            "intakeId": profile.intake_id,
 
-            "cognition":
-                profile.cognition,
+            # Scores
+            "emotions": scores["emotions"],
+            "participation": scores["participation"],
+            "cognition": scores["cognition"],
+            "somatic": scores["somatic"],
+            "sleep": scores["sleep"],
+            "hyperacusis": scores["hyperacusis"],
+            "selection": scores["selection"],
 
-            "somatic":
-                profile.somatic,
+            # Domeinen met uitleg
+            "domains": domains,
 
-            "sleep":
-                profile.sleep,
+            # Drie belangrijkste uitdagingen
+            "topFactors": top_factors,
 
-            "hyperacusis":
-                profile.hyperacusis,
+            # Persoonlijke samenvatting
+            "summary": summary,
 
-            "selection":
-                profile.selection,
-                "topFactors": determine_tinnitus_factors(
-                profile
-            ),
+            # Begeleidingsadviezen
+            "guidance": guidance,
 
-    "summary": generate_tinnitus_summary(
-        profile
-    ),
-    "learningRoute": generate_learning_route(
-        profile
-    ),
+            # Ontwikkelroute
+            "learningRoute": learning_route,
+
         })
 class Vragenlijst1View(APIView):
 
@@ -270,44 +468,235 @@ class ActionView(APIView):
             status=400
         )
 
+from django.shortcuts import get_object_or_404
+
+
+class ActionDetailView(APIView):
+
+    def patch(self, request, action_id):
+
+        action = get_object_or_404(
+            Action,
+            id=action_id
+        )
+
+        serializer = ActionSerializer(
+            action,
+            data=request.data,
+            partial=True
+        )
+
+        if serializer.is_valid():
+
+            serializer.save()
+
+            return Response(
+                serializer.data,
+                status=status.HTTP_200_OK
+            )
+
+        return Response(
+            serializer.errors,
+            status=status.HTTP_400_BAD_REQUEST
+        )
+    
 class MechanismView(APIView):
 
     def get(self, request):
 
-        profile = (
-            TinnitusProfile.objects.last()
+        tinnitus_profile = (
+            TinnitusProfile.objects
+            .select_related("intake")
+            .order_by("-id")
+            .first()
         )
 
-        if not profile:
-
+        if tinnitus_profile is None:
             return Response(
-                [],
-                status=200,
+                {
+                    "message": (
+                        "Er is nog geen tinnitusprofiel "
+                        "beschikbaar."
+                    )
+                },
+                status=status.HTTP_404_NOT_FOUND
             )
 
-        mechanisms = (
-            MechanismCalculator.calculate(
-                profile
+        intake = tinnitus_profile.intake
+
+        try:
+            intake_profile = intake.profile
+
+        except ProfileScore.DoesNotExist:
+            return Response(
+                {
+                    "message": (
+                        "Er is nog geen intakeprofiel "
+                        "beschikbaar."
+                    )
+                },
+                status=status.HTTP_404_NOT_FOUND
             )
+
+        mechanisms = MechanismCalculator.calculate(
+            intake_profile,
+            tinnitus_profile
         )
 
-        return Response(
-            mechanisms
-        )
+        return Response({
+            "intakeId": intake.id,
+            "tinnitusProfileId": tinnitus_profile.id,
+            "mechanisms": mechanisms,
+            "topMechanisms": mechanisms[:3],
+        })
 
 class RouteView(APIView):
 
     def get(self, request):
 
-        routes = (
-            RouteModule.objects
-            .filter(active=True)
-            .order_by("module_number")
+        tinnitus_profile = (
+            TinnitusProfile.objects
+            .select_related("intake")
+            .order_by("-id")
+            .first()
+        )
+
+        if tinnitus_profile is None:
+
+            return Response(
+                {
+                    "message": (
+                        "Er is nog geen tinnitusprofiel "
+                        "beschikbaar."
+                    )
+                },
+                status=status.HTTP_404_NOT_FOUND
+            )
+
+        intake = tinnitus_profile.intake
+
+        try:
+            intake_profile = intake.profile
+
+        except ProfileScore.DoesNotExist:
+
+            return Response(
+                {
+                    "message": (
+                        "Er is nog geen intakeprofiel "
+                        "beschikbaar."
+                    )
+                },
+                status=status.HTTP_404_NOT_FOUND
+            )
+
+        mechanisms = MechanismCalculator.calculate(
+            intake_profile,
+            tinnitus_profile
+        )
+
+        route = RouteBuilder.build(
+            mechanisms
+        )
+
+        return Response({
+            "intakeId": intake.id,
+            "route": route,
+        })
+
+
+class DossierView(APIView):
+
+    def get(self, request):
+
+        # =====================================
+        # REFLECTIES, ACTIES EN VRAGEN
+        # =====================================
+
+        reflections = Reflection.objects.all().order_by("-id")
+
+        actions = Action.objects.all().order_by("-id")
+
+        questions = Question.objects.all().order_by("-id")
+
+        # =====================================
+        # TINNITUSPROFIEL
+        # =====================================
+
+        tinnitus_profile = (
+            TinnitusProfile.objects
+            .select_related("intake")
+            .order_by("-id")
+            .first()
+        )
+
+        mechanisms = []
+        route = []
+
+        # =====================================
+        # MECHANISMEN EN ONTWIKKELROUTE
+        # =====================================
+
+        if tinnitus_profile:
+
+            intake = tinnitus_profile.intake
+
+            try:
+                intake_profile = intake.profile
+
+            except ProfileScore.DoesNotExist:
+                intake_profile = None
+
+            if intake_profile:
+
+                mechanisms = MechanismCalculator.calculate(
+                    intake_profile,
+                    tinnitus_profile
+                )
+
+                route = RouteBuilder.build(
+                    mechanisms
+                )
+
+        # =====================================
+        # RESPONSE
+        # =====================================
+
+        return Response({
+
+            "insights": ReflectionSerializer(
+                reflections,
+                many=True
+            ).data,
+
+            "actions": ActionSerializer(
+                actions,
+                many=True
+            ).data,
+
+            "questions": QuestionSerializer(
+                questions,
+                many=True
+            ).data,
+
+            "mechanisms": mechanisms,
+
+            "route": route,
+
+        })
+
+
+class IntentionPlanView(APIView):
+
+    def get(self, request):
+
+        plans = (
+            IntentionPlan.objects.all()
         )
 
         serializer = (
-            RouteModuleSerializer(
-                routes,
+            IntentionPlanSerializer(
+                plans,
                 many=True
             )
         )
@@ -316,95 +705,102 @@ class RouteView(APIView):
             serializer.data
         )
 
+    def post(self, request):
 
-class DossierView(APIView):
+        serializer = (
+            IntentionPlanSerializer(
+                data=request.data
+            )
+        )
+
+        if serializer.is_valid():
+
+            serializer.save()
+
+            return Response(
+                serializer.data,
+                status=201
+            )
+
+        return Response(
+            serializer.errors,
+            status=400
+        )
+
+class BrainTrainingPlanView(APIView):
 
     def get(self, request):
 
-        reflections = (
-            Reflection.objects.all()
+        plan = (
+            BrainTrainingPlan.objects
+            .order_by("-id")
+            .first()
         )
 
-        actions = (
-            Action.objects.all()
-        )
-
-        questions = (
-            Question.objects.all()
-        )
-
-        profile = (
-            TinnitusProfile.objects.last()
-        )
-
-        mechanisms = []
-
-        route = []
-
-        if profile:
-
-            mechanisms = (
-                MechanismCalculator.calculate(
-                    profile
-                )
+        if plan is None:
+            return Response(
+                {
+                    "message": "Nog geen breintrainingsplan beschikbaar."
+                },
+                status=status.HTTP_404_NOT_FOUND
             )
 
-            route = (
-                RouteBuilder.build(
-                    mechanisms
-                )
-            )
+        serializer = BrainTrainingPlanSerializer(plan)
 
-        return Response({
+        return Response(serializer.data)
 
-            "insights":
-                ReflectionSerializer(
-                    reflections,
-                    many=True
-                ).data,
+    def post(self, request):
 
-            "actions":
-                ActionSerializer(
-                    actions,
-                    many=True
-                ).data,
-
-            "questions":
-                QuestionSerializer(
-                    questions,
-                    many=True
-                ).data,
-
-            "mechanisms":
-                mechanisms,
-
-            "route":
-                route,
-
-        })
-
-class RouteView(APIView):
-
-    def get(self, request):
-
-        profile = (
-            TinnitusProfile.objects.last()
+        serializer = BrainTrainingPlanSerializer(
+            data=request.data
         )
 
-        if not profile:
+        if serializer.is_valid():
 
-            return Response([])
+            plan = serializer.save()
 
-        mechanisms = (
-            MechanismCalculator.calculate(
-                profile
+            return Response(
+                BrainTrainingPlanSerializer(plan).data,
+                status=status.HTTP_201_CREATED
             )
+
+        return Response(
+            serializer.errors,
+            status=status.HTTP_400_BAD_REQUEST
         )
 
-        route = (
-            RouteBuilder.build(
-                mechanisms
-            )
+    def patch(self, request):
+
+        plan = (
+            BrainTrainingPlan.objects
+            .order_by("-id")
+            .first()
         )
 
-        return Response(route)
+        if plan is None:
+            return Response(
+                {
+                    "message": "Geen bestaand plan gevonden."
+                },
+                status=status.HTTP_404_NOT_FOUND
+            )
+
+        serializer = BrainTrainingPlanSerializer(
+            plan,
+            data=request.data,
+            partial=True
+        )
+
+        if serializer.is_valid():
+
+            plan = serializer.save()
+
+            return Response(
+                BrainTrainingPlanSerializer(plan).data,
+                status=status.HTTP_200_OK
+            )
+
+        return Response(
+            serializer.errors,
+            status=status.HTTP_400_BAD_REQUEST
+        )

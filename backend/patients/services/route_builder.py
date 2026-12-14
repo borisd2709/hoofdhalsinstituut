@@ -1,98 +1,166 @@
 class RouteBuilder:
 
+    """
+    Bouwt een persoonlijke ontwikkelroute
+    op basis van de berekende mechanismen.
+
+    De kernmodules blijven beschikbaar.
+    De mechanismen bepalen de prioriteiten.
+    """
+
+    MODULES = {
+        1: {
+            "title": "Wat is tinnitus?",
+            "phase": "Omvallen begrijpen",
+        },
+        2: {
+            "title": "Stress, angst en hypervigilantie",
+            "phase": "Omvallen begrijpen",
+        },
+        3: {
+            "title": "Het zelflerend vermogen van het brein",
+            "phase": "Lichaamsgericht herstel",
+        },
+        4: {
+            "title": "Zelfhelend vermogen en gedragsverandering",
+            "phase": "Lichaamsgericht herstel",
+        },
+        5: {
+            "title": "Leefstijl en integratie",
+            "phase": "Lichaamsgericht herstel",
+        },
+        6: {
+            "title": "Actualize",
+            "phase": "Intentioneel leven",
+        },
+    }
+
+    MECHANISM_PRIORITY = {
+        "fear_catastrophizing": {
+            "modules": [2, 3],
+            "reason": (
+                "Aandacht voor angst, verwachtingen "
+                "en emotionele regulatie."
+            ),
+        },
+        "hypervigilance_selection": {
+            "modules": [2, 3],
+            "reason": (
+                "Aandacht voor selectieve aandacht, "
+                "filtering en breintraining."
+            ),
+        },
+        "avoidance_participation": {
+            "modules": [3, 4, 6],
+            "reason": (
+                "Aandacht voor exposure, gedragsverandering "
+                "en betekenisvolle activiteiten."
+            ),
+        },
+        "somatic": {
+            "modules": [3, 5],
+            "reason": (
+                "Aandacht voor lichaamsbewustzijn "
+                "en mogelijke kaak- en nekfactoren."
+            ),
+        },
+        "stress_recovery": {
+            "modules": [3, 5],
+            "reason": (
+                "Aandacht voor ontspanning, slaap "
+                "en herstel."
+            ),
+        },
+        "sound_sensitivity": {
+            "modules": [2, 3],
+            "reason": (
+                "Aandacht voor geluidstolerantie "
+                "en zorgvuldig afgestemde begeleiding."
+            ),
+        },
+    }
+
     @staticmethod
     def build(mechanisms):
 
-        routes = []
+        # =====================================
+        # BASISROUTE
+        # =====================================
 
-        mechanism_names = [
-            mechanism["name"]
-            for mechanism in mechanisms
-        ]
+        route = {}
 
-        if "Catastroferen" in mechanism_names:
+        for number, module in RouteBuilder.MODULES.items():
 
-            routes.append({
-                "module_number": 1,
-                "title": "Educatie",
-                "mechanism": "Catastroferen",
-                "reason": (
-                    "Begrijpen hoe tinnitus ontstaat, "
-                    "hoe het brein werkt en waarom "
-                    "klachten beïnvloedbaar zijn."
-                ),
-            })
+            route[number] = {
+                "module": number,
+                "title": module["title"],
+                "phase": module["phase"],
+                "priority": 0,
+                "reasons": [],
+                "recommended": False,
+                "completed": False,
+            }
 
-        if "Angst" in mechanism_names:
+        # =====================================
+        # MECHANISMEN VERWERKEN
+        # =====================================
 
-            routes.append({
-                "module_number": 2,
-                "title": "Fight / Flight",
-                "mechanism": "Angst",
-                "reason": (
-                    "Stress, arousal en angst begrijpen."
-                ),
-            })
+        for mechanism in mechanisms:
 
-            routes.append({
-                "module_number": 3,
-                "title": "Zelflerend vermogen van het brein",
-                "mechanism": "Angst",
-                "reason": (
-                    "Exposure en neuroplasticiteit."
-                ),
-            })
+            key = mechanism.get("key")
 
-        if "Hypervigilantie" in mechanism_names:
+            score = mechanism.get("score", 0)
 
-            exists = any(
-                route["module_number"] == 3
-                for route in routes
+            if key not in RouteBuilder.MECHANISM_PRIORITY:
+                continue
+
+            # Alleen verhoogde aandachtspunten
+            # beïnvloeden de prioriteit.
+            if score < 60:
+                continue
+
+            configuration = (
+                RouteBuilder.MECHANISM_PRIORITY[key]
             )
 
-            if not exists:
+            for module_number in configuration["modules"]:
 
-                routes.append({
-                    "module_number": 3,
-                    "title": "Zelflerend vermogen van het brein",
-                    "mechanism": "Hypervigilantie",
-                    "reason": (
-                        "Voelen, ontspannen en exposure."
-                    ),
-                })
+                route[module_number]["priority"] += score
 
-        if "Disuse" in mechanism_names:
+                route[module_number]["reasons"].append(
+                    configuration["reason"]
+                )
 
-            routes.append({
-                "module_number": 5,
-                "title": "Leefstijl & Herstel",
-                "mechanism": "Disuse",
-                "reason": (
-                    "Belastbaarheid en herstel verbeteren."
-                ),
-            })
+                route[module_number]["recommended"] = True
 
-            routes.append({
-                "module_number": 6,
-                "title": "Actualize",
-                "mechanism": "Disuse",
-                "reason": (
-                    "Participeren en betekenisvolle activiteiten."
-                ),
-            })
+        # =====================================
+        # PRIORITEIT NORMALISEREN
+        # =====================================
 
-        routes.append({
-            "module_number": 4,
-            "title": "Coping & Veerkracht",
-            "mechanism": "Volhouden",
-            "reason": (
-                "Omgaan met terugval, motivatie "
-                "en actieve coping."
-            ),
-        })
-
-        routes.sort(
-            key=lambda x: x["module_number"]
+        maximum = max(
+            (item["priority"] for item in route.values()),
+            default=0
         )
 
-        return routes
+        for item in route.values():
+
+            if maximum > 0:
+
+                item["priority"] = round(
+                    item["priority"] / maximum * 100
+                )
+
+            # Dubbele redenen verwijderen
+            item["reasons"] = list(
+                dict.fromkeys(item["reasons"])
+            )
+
+        # =====================================
+        # VOLGORDE
+        # =====================================
+
+        # De vaste cursusvolgorde blijft behouden.
+        return sorted(
+            route.values(),
+            key=lambda item: item["module"]
+        )

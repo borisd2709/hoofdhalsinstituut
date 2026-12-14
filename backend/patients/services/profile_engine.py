@@ -1,286 +1,464 @@
+from typing import Dict
+
+
+# =====================================================
+# HULPFUNCTIES
+# =====================================================
+
+def clamp(value, minimum=0, maximum=10):
+    """
+    Zorgt dat een waarde binnen de toegestane
+    grenzen blijft.
+    """
+    return max(minimum, min(float(value), maximum))
+
+
+def normalize(value, max_score=10):
+    """
+    Zet een score om naar een percentage van 0-100.
+    """
+    return round(
+        clamp(value, 0, max_score) / max_score * 100
+    )
+
+
+def get_score(intake, field, default=0):
+    """
+    Leest een intakeveld en voorkomt fouten
+    wanneer een optioneel veld ontbreekt.
+    """
+    value = getattr(intake, field, default)
+
+    if value is None:
+        return default
+
+    return clamp(value)
+
+
+# =====================================================
+# PROFIELBEREKENING
+# =====================================================
+
 def calculate_profile(intake):
 
-    jaw_score = 0
-    neck_score = 0
+    return {
+        "catastrophizing": calculate_catastrophizing(intake),
+        "fear": calculate_fear(intake),
+        "hypervigilance": calculate_hypervigilance(intake),
+        "avoidance": calculate_avoidance(intake),
+        "somatic": calculate_somatic(intake),
+        "arousal": calculate_arousal(intake),
+        "actualize_readiness": calculate_actualize_readiness(intake),
+    }
 
-    # kaak
 
-    if intake.tinnitus_changes_jaw:
-        jaw_score += 40
+# =====================================================
+# CATASTROFEREN
+# =====================================================
 
-    if intake.clenching >= 3:
-        jaw_score += 20
+def calculate_catastrophizing(intake):
+    """
+    Voorlopige indicator voor negatieve verwachtingen.
 
-    if intake.grinding >= 3:
-        jaw_score += 15
+    Let op:
+    fear_of_sound is geen volledige gevalideerde
+    maat voor catastroferen.
+    """
 
-    # nek
+    score = get_score(intake, "fear_of_sound")
 
-    if intake.tinnitus_changes_neck:
-        neck_score += 40
+    return normalize(score)
 
-    if intake.neck_pain >= 5:
-        neck_score += 30
 
-    if intake.neck_pain >= 8:
-        neck_score += 20
+# =====================================================
+# ANGST
+# =====================================================
 
-    # stress
+def calculate_fear(intake):
 
-    stress_score = intake.stress_score * 10
+    fear = get_score(intake, "fear")
 
-    # slaap
+    fear_of_sound = get_score(
+        intake,
+        "fear_of_sound"
+    )
 
-    sleep_score = max(
+    score = (
+        fear * 0.70
+        + fear_of_sound * 0.30
+    )
+
+    return normalize(score)
+
+
+# =====================================================
+# HYPERVIGILANTIE
+# =====================================================
+
+def calculate_hypervigilance(intake):
+
+    attention = get_score(
+        intake,
+        "hypervigilance"
+    )
+
+    stress = get_score(
+        intake,
+        "stress_score"
+    )
+
+    fear = get_score(
+        intake,
+        "fear"
+    )
+
+    score = (
+        attention * 0.70
+        + stress * 0.20
+        + fear * 0.10
+    )
+
+    return normalize(score)
+
+
+# =====================================================
+# VERMIJDING
+# =====================================================
+
+def calculate_avoidance(intake):
+
+    avoidance = get_score(
+        intake,
+        "avoidance"
+    )
+
+    participation = get_score(
+        intake,
+        "activity_restriction"
+    )
+
+    score = (
+        avoidance * 0.70
+        + participation * 0.30
+    )
+
+    return normalize(score)
+
+
+# =====================================================
+# SOMATISCHE BEINVLOEDING
+# =====================================================
+
+def calculate_somatic(intake):
+
+    """
+    Somatische score op basis van:
+
+    - Klemmen
+    - Knarsen
+    - Nekpijn
+    - Kaakmodulatie
+    - Nekmodulatie
+
+    Klemmen en knarsen worden gemeten op 0-5.
+    De overige numerieke invoer op 0-10.
+    """
+
+    clenching = clamp(
+        getattr(intake, "clenching", 0),
         0,
-        100 - (intake.sleep_quality * 10)
+        5
+    ) * 2
+
+    grinding = clamp(
+        getattr(intake, "grinding", 0),
+        0,
+        5
+    ) * 2
+
+    neck_pain = get_score(
+        intake,
+        "neck_pain"
     )
 
-    somatosensory_score = min(
-        100,
-        jaw_score + neck_score
+    jaw_modulation = (
+        10 if intake.tinnitus_changes_jaw else 0
     )
 
-    scores = {
-        "jaw_score": min(jaw_score, 100),
-        "neck_score": min(neck_score, 100),
-        "stress_score": min(stress_score, 100),
-        "sleep_score": min(sleep_score, 100),
-        "somatosensory_score": somatosensory_score,
+    neck_modulation = (
+        10 if intake.tinnitus_changes_neck else 0
+    )
+
+    score = (
+        clenching * 0.20
+        + grinding * 0.15
+        + neck_pain * 0.25
+        + jaw_modulation * 0.20
+        + neck_modulation * 0.20
+    )
+
+    return normalize(score)
+
+
+# =====================================================
+# AROUSAL / STRESS EN HERSTEL
+# =====================================================
+
+def calculate_arousal(intake):
+
+    stress = get_score(
+        intake,
+        "stress_score"
+    )
+
+    sleep_quality = get_score(
+        intake,
+        "sleep_quality"
+    )
+
+    hypervigilance = get_score(
+        intake,
+        "hypervigilance"
+    )
+
+    sleep_problem = 10 - sleep_quality
+
+    score = (
+        stress * 0.50
+        + sleep_problem * 0.30
+        + hypervigilance * 0.20
+    )
+
+    return normalize(score)
+
+
+# =====================================================
+# ACTUALIZE READINESS
+# =====================================================
+
+def calculate_actualize_readiness(intake):
+
+    self_efficacy = get_score(
+        intake,
+        "self_efficacy"
+    )
+
+    value_direction = get_score(
+        intake,
+        "value_direction"
+    )
+
+    score = (
+        self_efficacy * 0.50
+        + value_direction * 0.50
+    )
+
+    return normalize(score)
+
+
+# =====================================================
+# LABELS
+# =====================================================
+
+PROFILE_LABELS = {
+    "catastrophizing": "Catastroferen",
+    "fear": "Angst",
+    "hypervigilance": "Hypervigilantie",
+    "avoidance": "Vermijding",
+    "somatic": "Somatische beïnvloeding",
+    "arousal": "Stress & Herstel",
+    "actualize_readiness": "Actualize Readiness",
+}
+
+
+# =====================================================
+# BELANGRIJKSTE FACTOREN
+# =====================================================
+
+def determine_factors(profile: Dict):
+    """
+    Geeft altijd de drie hoogste belastingsscores.
+
+    Actualize Readiness wordt uitgesloten,
+    omdat een hoge score daar positief is.
+    """
+
+    burden_scores = {
+        key: value
+        for key, value in profile.items()
+        if key != "actualize_readiness"
     }
 
-    scores["top_factors"] = determine_factors(scores)
-    return scores
-
-
-def determine_factors(scores):
-
-    factors = []
-
-    mapping = {
-        "jaw_score": "Kaakbelasting",
-        "neck_score": "Nekbelasting",
-        "stress_score": "Stress & spierspanning",
-        "sleep_score": "Slaap en herstel",
-    }
-
-    for key, label in mapping.items():
-
-        score = scores.get(key, 0)
-
-        if score >= 50:
-
-            factors.append({
-                "key": key,
-                "label": label,
-                "score": score
-            })
-
-    factors.sort(
-        key=lambda item: item["score"],
+    ranked = sorted(
+        burden_scores.items(),
+        key=lambda item: item[1],
         reverse=True
     )
 
-    return factors
+    return [
+        {
+            "key": key,
+            "label": PROFILE_LABELS[key],
+            "score": score,
+        }
+        for key, score in ranked[:3]
+    ]
 
 
-def create_summary(scores):
+# =====================================================
+# UITLEG PROFIEL
+# =====================================================
 
-    summary = []
+def explain_profile(profile: Dict):
 
-    if scores["jaw_score"] >= 70:
-        summary.append(
-            "Sterke aanwijzingen voor kaakgerelateerde belasting"
+    explanations = []
+
+    if profile["catastrophizing"] >= 60:
+        explanations.append(
+            "Er zijn aanwijzingen voor zorgen over "
+            "mogelijke negatieve gevolgen van geluid."
         )
 
-    if scores["neck_score"] >= 70:
-        summary.append(
-            "Nekfactoren lijken een belangrijke rol te spelen"
+    if profile["fear"] >= 60:
+        explanations.append(
+            "Angst voor verergering van klachten "
+            "lijkt aandacht te verdienen."
         )
 
-    if scores["stress_score"] >= 70:
-        summary.append(
-            "Stress en spierspanning lijken relevant"
+    if profile["hypervigilance"] >= 60:
+        explanations.append(
+            "Uw aandacht lijkt regelmatig gericht "
+            "op tinnitus en lichamelijke signalen."
+        )
+
+    if profile["avoidance"] >= 60:
+        explanations.append(
+            "Uw klachten lijken invloed te hebben "
+            "op activiteiten die u uitvoert of vermijdt."
+        )
+
+    if profile["somatic"] >= 60:
+        explanations.append(
+            "Kaak- en nekfactoren verdienen aandacht "
+            "bij verdere beoordeling."
+        )
+
+    if profile["arousal"] >= 60:
+        explanations.append(
+            "Stress, alertheid en herstel lijken "
+            "belangrijke aandachtspunten."
+        )
+
+    if profile["actualize_readiness"] < 40:
+        explanations.append(
+            "Het kan zinvol zijn eerst te werken aan "
+            "vertrouwen in eigen kunnen en persoonlijke richting."
+        )
+
+    if not explanations:
+        explanations.append(
+            "Er komen op basis van deze intake geen "
+            "duidelijk verhoogde belastingsscores naar voren."
+        )
+
+    return explanations
+
+
+# =====================================================
+# PERSOONLIJKE SAMENVATTING
+# =====================================================
+
+def generate_conclusions(profile: Dict):
+
+    top_factors = determine_factors(profile)
+
+    first = top_factors[0]["label"]
+    second = top_factors[1]["label"]
+    third = top_factors[2]["label"]
+
+    summary = (
+        f"Op basis van uw intake komen {first.lower()} "
+        f"en {second.lower()} relatief sterk naar voren. "
+        f"Daarnaast verdient {third.lower()} aandacht. "
+    )
+
+    readiness = profile["actualize_readiness"]
+
+    if readiness < 40:
+        summary += (
+            "Uw antwoorden wijzen erop dat ondersteuning "
+            "bij zelfvertrouwen, herstel en persoonlijke "
+            "richting waardevol kan zijn."
+        )
+
+    elif readiness < 70:
+        summary += (
+            "Er lijken aanknopingspunten aanwezig om "
+            "verder te werken aan zelfsturing en "
+            "persoonlijke ontwikkeling."
+        )
+
+    else:
+        summary += (
+            "Uw antwoorden wijzen op relatief veel "
+            "vertrouwen in eigen kunnen en een "
+            "duidelijke persoonlijke richting."
         )
 
     return summary
 
 
-def explain_profile(intake):
+# =====================================================
+# PERSOONLIJK ADVIES
+# =====================================================
 
-    explanations = []
-
-    if intake.tinnitus_changes_jaw:
-        explanations.append(
-            "Tinnitus verandert bij kaakbeweging"
-        )
-
-    if intake.tinnitus_changes_neck:
-        explanations.append(
-            "Tinnitus verandert bij nekbeweging"
-        )
-
-    if intake.clenching >= 3:
-        explanations.append(
-            "Regelmatig klemgedrag"
-        )
-
-    if intake.grinding >= 3:
-        explanations.append(
-            "Regelmatig knarsen"
-        )
-
-    if intake.neck_pain >= 5:
-        explanations.append(
-            "Nekklachten aanwezig"
-        )
-
-    if intake.stress_score >= 7:
-        explanations.append(
-            "Verhoogde stressbelasting"
-        )
-
-    if intake.sleep_quality <= 5:
-        explanations.append(
-            "Verminderde slaapkwaliteit"
-        )
-
-    return explanations
-
-def generate_conclusions(scores):
-
-    conclusions = []
-
-    if scores["jaw_score"] >= 70:
-        conclusions.append({
-            "title": "Kaakbelasting",
-            "score": scores["jaw_score"],
-            "text": (
-                "Uw antwoorden wijzen op sterke aanwijzingen "
-                "voor een mogelijke relatie tussen "
-                "kaakbelasting en uw klachten."
-            ),
-        })
-
-    elif scores["jaw_score"] >= 50:
-        conclusions.append({
-            "title": "Kaakbelasting",
-            "score": scores["jaw_score"],
-            "text": (
-                "Uw antwoorden wijzen op een mogelijke relatie "
-                "tussen kaakbelasting en uw klachten."
-            ),
-        })
-
-    if scores["neck_score"] >= 70:
-        conclusions.append({
-            "title": "Nekbelasting",
-            "score": scores["neck_score"],
-            "text": (
-                "Nekfactoren lijken sterk aanwezig en kunnen "
-                "mogelijk bijdragen aan uw klachten."
-            ),
-        })
-
-    elif scores["neck_score"] >= 50:
-        conclusions.append({
-            "title": "Nekbelasting",
-            "score": scores["neck_score"],
-            "text": (
-                "Nekfactoren lijken een rol te spelen bij "
-                "uw klachten."
-            ),
-        })
-
-    if scores["stress_score"] >= 70:
-        conclusions.append({
-            "title": "Stress & spierspanning",
-            "score": scores["stress_score"],
-            "text": (
-                "Stress en verhoogde spierspanning lijken "
-                "belangrijke beïnvloedende factoren."
-            ),
-        })
-
-    if scores["sleep_score"] >= 70:
-        conclusions.append({
-            "title": "Slaapbelasting",
-            "score": scores["sleep_score"],
-            "text": (
-                "Een verminderde slaapkwaliteit lijkt een "
-                "relevante factor te zijn."
-            ),
-        })
-
-    return conclusions
-
-def recommend_next_steps(scores):
+def recommend_next_steps(profile: Dict):
 
     recommendations = []
 
-    if scores["jaw_score"] >= 50:
-        recommendations.append({
-            "title": "Kaak en tinnitus",
-            "slug": "kaak-en-tinnitus",
-        })
+    if profile["catastrophizing"] >= 60:
+        recommendations.append(
+            "Module 2 - Stress, angst en tinnitus"
+        )
 
-    if scores["neck_score"] >= 50:
-        recommendations.append({
-            "title": "Nekbelasting",
-            "slug": "nekbelasting",
-        })
+    if profile["fear"] >= 60:
+        recommendations.append(
+            "Module 2 - Angst en hypervigilantie"
+        )
 
-    if scores["stress_score"] >= 50:
-        recommendations.append({
-            "title": "Stress en spierspanning",
-            "slug": "stress-en-spierspanning",
-        })
+    if profile["hypervigilance"] >= 60:
+        recommendations.extend([
+            "Module 2 - Hypervigilantie",
+            "Module 3 - Aandacht en neuroplasticiteit",
+        ])
 
-    if scores["sleep_score"] >= 50:
-        recommendations.append({
-            "title": "Slaap en herstel",
-            "slug": "slaap-en-herstel",
-        })
+    if profile["avoidance"] >= 60:
+        recommendations.extend([
+            "Module 3 - Geluidsexposure",
+            "Module 6 - Van vermijden naar leven",
+        ])
 
-    return recommendations
+    if profile["somatic"] >= 60:
+        recommendations.extend([
+            "Module 2 - Kaak, nek en tinnitus",
+            "Module 5 - Verdieping asymmetrie",
+        ])
 
-def recommend_next_steps(scores):
+    if profile["arousal"] >= 60:
+        recommendations.extend([
+            "Module 3 - Ademhaling en bodyscan",
+            "Module 5 - Slapen en herstel",
+        ])
 
-    recommendations = []
+    if profile["actualize_readiness"] >= 60:
+        recommendations.append(
+            "Module 6 - Mijn kompas en waarden"
+        )
 
-    if scores["jaw_score"] >= 50:
+    if not recommendations:
+        recommendations.append(
+            "Start met Module 1 - Begrijpen van tinnitus"
+        )
 
-        recommendations.append({
-            "title": "Kaak en tinnitus",
-            "slug": "kaak-en-tinnitus",
-            "description":
-                "Leer hoe kaakbelasting mogelijk invloed heeft op tinnitus."
-        })
-
-        recommendations.append({
-            "title": "Klemgedrag",
-            "slug": "klemgedrag",
-            "description":
-                "Ontdek hoe klemmen en knarsen uw klachten kunnen beïnvloeden."
-        })
-
-    if scores["neck_score"] >= 50:
-
-        recommendations.append({
-            "title": "Nekbelasting",
-            "slug": "nekbelasting",
-            "description":
-                "Inzicht in de invloed van nekspanning en houding."
-        })
-
-    if scores["stress_score"] >= 50:
-
-        recommendations.append({
-            "title": "Stress en spierspanning",
-            "slug": "stress-en-spierspanning",
-            "description":
-                "Leer hoe spanning invloed kan hebben op klachten."
-        })
-
-    return recommendations
-
+    # Dubbele aanbevelingen verwijderen
+    return list(dict.fromkeys(recommendations))

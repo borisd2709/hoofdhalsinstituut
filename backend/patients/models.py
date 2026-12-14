@@ -5,6 +5,8 @@ from django.db import models
 
 class Intake(models.Model):
 
+    # klachten
+
     main_complaint = models.CharField(
         max_length=100
     )
@@ -21,6 +23,16 @@ class Intake(models.Model):
         default=False
     )
 
+    tinnitus_loudness = models.IntegerField(
+        default=0
+    )
+
+    tinnitus_distress = models.IntegerField(
+        default=0
+    )
+
+    # lichamelijk
+
     clenching = models.IntegerField(
         default=0
     )
@@ -33,6 +45,8 @@ class Intake(models.Model):
         default=0
     )
 
+    # arousal
+
     stress_score = models.IntegerField(
         default=0
     )
@@ -41,8 +55,60 @@ class Intake(models.Model):
         default=0
     )
 
+    fatigue = models.IntegerField(
+        default=0
+    )
+
+    concentration = models.IntegerField(
+        default=0
+    )
+
+    hypervigilance = models.IntegerField(
+        default=0
+    )
+
+    fear = models.IntegerField(
+    default=0
+    )
+
+    fear_limitations = models.IntegerField(
+    default=0
+    )
+
+    # vermijden
+
+    avoidance = models.IntegerField(
+        default=0
+    )
+
+    fear_of_sound = models.IntegerField(
+        default=0
+    )
+
+    activity_restriction = models.IntegerField(
+        default=0
+    )
+
+    # actualize
+
+    self_efficacy = models.IntegerField(
+        default=0
+    )
+
+    sense_of_purpose = models.IntegerField(
+        default=0
+    )
+
+    value_direction = models.IntegerField(
+        default=0
+    )
+
     created_at = models.DateTimeField(
         auto_now_add=True
+    )
+
+    activity_restriction = models.IntegerField(
+        default=0
     )
 
     def __str__(self):
@@ -57,36 +123,41 @@ class ProfileScore(models.Model):
         related_name="profile"
     )
 
-    jaw_score = models.IntegerField(default=0)
+    hypervigilance = models.IntegerField(
+        default=0
+    )
 
-    neck_score = models.IntegerField(default=0)
+    catastrophizing = models.IntegerField(
+        default=0
+    )
+    
+    fear = models.IntegerField(
+    default=0
+    )
 
-    stress_score = models.IntegerField(default=0)
+    fear_limitations = models.IntegerField(
+    default=0
+    )
 
-    sleep_score = models.IntegerField(default=0)
+    avoidance = models.IntegerField(
+        default=0
+    )
 
-    somatosensory_score = models.IntegerField(default=0)
+    somatic = models.IntegerField(
+        default=0
+    )
+
+    arousal = models.IntegerField(
+        default=0
+    )
+
+    actualize_readiness = models.IntegerField(
+        default=0
+    )
 
     created_at = models.DateTimeField(
         auto_now_add=True
     )
-
-    privacy_accepted = models.BooleanField(
-        default=False
-    )
-
-    data_processing_accepted = models.BooleanField(
-        default=False
-    )
-
-    profile_analysis_accepted = models.BooleanField(
-        default=False
-    )
-
-    therapist_sharing_accepted = models.BooleanField(
-        default=False
-    )
-    
 
     def __str__(self):
         return f"Profile {self.intake.id}"
@@ -409,3 +480,58 @@ class RouteModule(models.Model):
             f"Module {self.module_number} - "
             f"{self.title}"
         )
+class IntentionPlan(models.Model):
+
+    category = models.CharField(
+        max_length=255
+    )
+
+    active = models.BooleanField(
+        default=True
+    )
+
+    created_at = models.DateTimeField(
+        auto_now_add=True
+    )
+
+    def __str__(self):
+        return self.category
+
+class BrainTrainingPlan(models.Model):
+
+    title = models.CharField(
+        max_length=255,
+        default="Mijn Breintrainingsplan"
+    )
+
+    exercises = models.JSONField(
+        default=list
+    )
+
+    goal = models.TextField(
+        blank=True
+    )
+
+    frequency = models.CharField(
+        max_length=100,
+        blank=True
+    )
+
+    evaluation = models.TextField(
+        blank=True
+    )
+
+    active = models.BooleanField(
+        default=True
+    )
+
+    created_at = models.DateTimeField(
+        auto_now_add=True
+    )
+
+    updated_at = models.DateTimeField(
+        auto_now=True
+    )
+
+    def __str__(self):
+        return self.title

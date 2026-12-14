@@ -1,13 +1,16 @@
 from rest_framework import serializers
 from .models import (
     Intake,
+    IntentionPlan,
     Vragenlijst1,
     Reflection,
     Action,
     Question,
     Mechanism,
     RouteModule,
+    BrainTrainingPlan,
 )
+
 
 
 class QuestionSerializer(
@@ -176,24 +179,79 @@ class Vragenlijst1Serializer(serializers.ModelSerializer):
     def get_total_score(self, obj):
         return self.get_factor1_score(obj) + self.get_factor2_score(obj) + + self.get_factor3_score(obj) + + self.get_factor4_score(obj) + + self.get_factor5_score(obj) + + self.get_factor6_score(obj) + + self.get_factor7_score(obj)
 
-class ReflectionSerializer(
-    serializers.ModelSerializer
-):
+
+
+
+class ReflectionSerializer(serializers.ModelSerializer):
 
     class Meta:
-
         model = Reflection
 
-        fields = "__all__"
+        fields = [
+            "id",
+            "lesson",
+            "selected_insight",
+            "personal_insight",
+            "relevance",
+            "created_at",
+        ]
+
+        read_only_fields = [
+            "id",
+            "created_at",
+        ]
 
 
+class ActionSerializer(serializers.ModelSerializer):
 
-class ActionSerializer(
+    class Meta:
+        model = Action
+
+        fields = [
+            "id",
+            "lesson",
+            "action",
+            "completed",
+            "created_at",
+        ]
+
+        read_only_fields = [
+            "id",
+            "created_at",
+        ]
+
+class IntentionPlanSerializer(
     serializers.ModelSerializer
 ):
 
     class Meta:
 
-        model = Action
+        model = IntentionPlan
 
         fields = "__all__"
+
+class BrainTrainingPlanSerializer(
+    serializers.ModelSerializer
+):
+
+    class Meta:
+
+        model = BrainTrainingPlan
+
+        fields = [
+            "id",
+            "title",
+            "exercises",
+            "goal",
+            "frequency",
+            "evaluation",
+            "active",
+            "created_at",
+            "updated_at",
+        ]
+
+        read_only_fields = [
+            "id",
+            "created_at",
+            "updated_at",
+        ]
